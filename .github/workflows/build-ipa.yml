@@ -1,0 +1,53 @@
+name: Build MAOU77 v2.1 IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack zip
+        run: |
+          mkdir -p work
+          ZIP_FILE=$(ls -1 *.zip | head -n 1)
+          echo "Using zip: $ZIP_FILE"
+          unzip -q "$ZIP_FILE" -d work
+          ls -la work/MAOU77
+
+      - name: Install XcodeGen
+        run: |
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodebuild -version
+
+      - name: Build unsigned IPA
+        working-directory: work/MAOU77
+        run: |
+          xcodegen generate
+          mkdir -p build/Payload
+          xcodebuild clean build \
+            -project MAOU77.xcodeproj \
+            -scheme MAOU77 \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            ONLY_ACTIVE_ARCH=NO
+          cp -r build/DerivedData/Build/Products/Release-iphoneos/MAOU77.app build/Payload/
+          cd build
+          zip -qry MAOU77-v2.1-unsigned.ipa Payload
+          ls -lh MAOU77-v2.1-unsigned.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAOU77-v2.1-unsigned-ipa
+          path: work/MAOU77/build/MAOU77-v2.1-unsigned.ipa
+          retention-days: 30
